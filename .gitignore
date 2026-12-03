@@ -1,0 +1,19 @@
+.claude/
+.DS_Store
+__pycache__/
+*.py[cod]
+openppp/build*/
+
+# 技能目录的本地备份（含 __pycache__），不入库
+skills/.archive/
+
+# lab 测量数据与内部实验脚本：只在本地保留，不对外发布
+skills/openppp2/notes/*.md
+skills/openppp2/notes/*.tsv
+skills/openppp2/notes/*.txt
+skills/openppp2/notes/peak-*/
+skills/openppp2/scripts/
+skills/openppp2/measurements/
+
+# 现网部署模板含真实路径与端口，只留本地
+skills/openppp2/templates/nas-ppp*.yml
