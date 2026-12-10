@@ -18,14 +18,18 @@ metadata:
 
 ---
 
-## 0. 当前现状（2026-12-04 核实）
+## 0. 当前现状（2026-12-10 核实）
 
 ### 版本线
 
 - **2026-11-29 做过一次历史重组**（备份分支 `origin/_backup/backup-dev-before-reorg-20261129-221120`）。
-  重组后版本号**从 v2.4.0 回到 2.2.x 新线**：v2.2.0(11-29) → v2.2.1 → v2.2.2 → v2.2.3(12-02) → v2.2.4 →
-  v2.2.5(12-03, Latest) → 代码已 bump 到 **2.2.6**。
-- 旧线的 tag/release（v2.2.21~24、v2.3.0、v2.4.0）**仍在仓库里**，两条线版本号区间交错 ⇒
+  重组后版本号**从 v2.4.0 回到 2.2.x 新线**：v2.2.0(11-29) → v2.2.1(12-01) → v2.2.3(12-02) → v2.2.4 →
+  v2.2.5(12-03) → v2.2.6 → v2.2.7(12-04) → **v2.2.8(12-05, Latest)** ⇒ 下一版从 **v2.2.9** 起（号已腾空）。
+- 旧线的 tag/release 已按 `archive/vX-previous` 归档（2026-12-09 处理完 v2.2.9~v2.2.24、v2.3.0、v2.4.0）：
+  **v2.2.9 及以上版本号已全部腾空**给新线，仓库里只剩 v2.1.x 与 v2.2.0~v2.2.8 的正式 tag。
+  ⚠️ **v2.2.2 号上是旧线的 release**（2026-10-13 发布），新线**没为 v2.2.2 发过 release**
+  （新线是 v2.2.0 → v2.2.1 → v2.2.3 → …）⇒ 「上一个已发布版本」一律按 `gh release list` 取，别按版本号推。
+  归档后旧 release 的**页面名仍是原版本号**（`name` 没改），只有 `tag_name` 变成 `archive/…` ⇒
   **看 release 列表时别按版本号大小判断新旧**，一律用 `gh release list` 核对「上一个已发布版本」。
 - **dev 是唯一权威线**；打 tag 也打在 dev 上。
 - ⚠️ **`dev`（权威线 2.2.x）与 `main`（旧线 2.3.0）的修复集合不同**
@@ -36,7 +40,7 @@ metadata:
 
 | 端 | 形态 | 说明 |
 |---|---|---|
-| the LAN host | **Docker 容器**（镜像 `ghcr.io/rebecca554owen/openppp2:v2.2.5`） | slot1 容器 `ppp` → the VPS `:<server-port-1>`，本机代理 HTTP `<proxy-port-1>` / SOCKS `<socks-port-1>`，compose 目录 `<compose-root>/ppp/`；slot2 容器 `ppp3` → the VPS `:<server-port-2>`，本机代理 HTTP `<proxy-port-2>` / SOCKS `<socks-port-2>`，compose 目录 `<compose-root>/ppp2/`；`network_mode: host` |
+| the LAN host | **Docker 容器**（镜像 `ghcr.io/rebecca554owen/openppp2:v2.2.8`） | slot1 容器 `ppp` → the VPS `:<server-port-1>`，本机代理 HTTP `<proxy-port-1>` / SOCKS `<socks-port-1>`，compose 目录 `<compose-root>/ppp/`；slot2 容器 `ppp3` → the VPS `:<server-port-2>`，本机代理 HTTP `<proxy-port-2>` / SOCKS `<socks-port-2>`，compose 目录 `<compose-root>/ppp2/`；`network_mode: host` |
 | the VPS | 两个 server（`<install-root>/ppp` / `<install-root>/ppp2`，systemd 托管） | `ppp` 监听 `:<server-port-1>`（稳定）、`ppp2` 监听 `:<server-port-2>`（实验） |
 | 两端 | 拥塞控制 **KCC** | `tcp_congestion_control=kcc`，carrier socket 全部 `cc:kcc` |
 
@@ -800,8 +804,8 @@ scp -o StrictHostKeyChecking=no openppp2-linux-amd64.zip root@<host>:/tmp/
 > 🚨 **the LAN host 升级内核后，`tcp_kcc.ko` 不会自动跟上** ⇒ 模块加载不了 ⇒
 > `kcc` 不在 `tcp_available_congestion_control` 里 ⇒ sysctl 里的
 > `net.ipv4.tcp_congestion_control = kcc` 被内核**静默忽略** ⇒ **回落 cubic**。
-> 症状：配置全对、服务照跑，但 carrier socket 全是 cubic、`cwnd` 塌到个位数、
-> 发送窗口只剩几十 KB，隧道吞吐掉一个数量级。
+> 症状：配置全对、服务照跑，但 carrier socket 全是 cubic、**发送端** `cwnd` 收缩、
+> 发送窗口只剩几十 KB，隧道吞吐掉一截。
 >
 > 判据（三条一起查）：
 > ```bash
@@ -815,8 +819,28 @@ scp -o StrictHostKeyChecking=no openppp2-linux-amd64.zip root@<host>:/tmp/
 > 当前 cc 不是 kcc 时不会写 sysctl），再跑 **3 = 应用优化方案 → 选 1（kcc + cake）** 才真正切过去。
 > 切 cc 只影响**新建 socket** ⇒ 之后必须重启 ppp 实例。
 >
+> **失败签名（实测）**：升级内核后 `bbr-kcc-apply.service` 开机加载 tcp_kcc 失败 ⇒ 该服务 `failed`、
+> `tcp_available_congestion_control` 只剩 `reno cubic`、承载 socket 全是 cubic，
+> **全程无任何告警**，隧道照跑只是吞吐掉了。⇒ **内核升级后必须手动核对上面三条判据**，
+> 不能假设 sysctl 里的 `kcc` 还生效（内核会静默忽略它）。
+>
+> **自检/自修脚本（目标机）**：`/usr/local/sbin/kcc-post-upgrade-check`
+> - 直接跑（或 `--check`）：核对 cc 当前值、可用列表、模块、boot-apply 服务、承载 socket 的 cc 分布；
+>   达标退出 0，不达标退出 2。
+> - `--fix`：不达标时重编模块 → 切 cc=kcc + qdisc=cake → **逐组重建 ppp 实例**
+>   （cc 只作用于新建 socket）→ 复检。配套的 `bbr.sh` 也放 `/usr/local/sbin/`
+>   （**不要放 /tmp**：`systemd-tmpfiles-clean` 会清掉）。
+>
 > ⚠️ bbr.sh 已修的三个坑：PATH 自动补 sbin；开机自启脚本加载失败不再静默吞错；
 > 依赖检查加上 `sysctl`/`modprobe`（并按包管理器装 `procps`/`kmod`）。
+>
+> **吞吐掉一半、但两端都健康时的第二个坑（实测）**：KCC 是**每连接**带宽估计器。
+> 长期只跑低速流量的载体，估计值会一直偏低，发送端 `cwnd` 就停在同一条链路本该承载的一半左右
+> ⇒ 隧道吞吐跟着掉一半，而 `phase=connected`、链路满编、无错误、字节全送达，**一切可观测都正常**。
+> ⇒ 判据是**对比两组的发送端 cwnd 均值**（bulk 方向是服务端→客户端，发送端在服务端那侧；
+> 客户端侧 cwnd 小是结构性的，它只发请求和 ACK），**与测量先后顺序无关**（交替复测稳定复现）。
+> ⇒ **重启服务端让载体重建、重新估计即可恢复**。
+> ⇒ 推论：长时间不重建的载体 + 反复低速传输，会把这条链路锁死在低吞吐档。
 
 ### 9.8 TCP 三层口径与两个调优陷阱
 
@@ -835,6 +859,9 @@ openppp2 的「TCP」分三层，各有归属，调参别串层：
 - ⚠️ `--tcp-stack=xtcp` 是**编译期门禁**（`PPP_ENABLE_XTCP && PPP_XTCP_RUNTIME_WIRED`，
   `ppp/app/ApplicationConfig.cpp:461`）⇒ 没编进去时启动直接报 `NetworkProtocolUnsupported`。
 - **切 cc 只影响新建 socket** ⇒ 换拥塞控制后必须重启 ppp 实例。
+- ⚠️ **bulk 的方向是服务端 → 客户端**（客户端的代理从服务端源站拉文件）⇒ **承载 TCP 的发送端在服务端那一侧**；
+  客户端那侧的 `cwnd` 小是结构性的（它只发请求和 ACK），看窗口要看**发送端**。
+  判读依据：承载 socket 的 `bytes_sent` / `bytes_received` 谁大谁就是发送端。
 
 ---
 
@@ -928,6 +955,24 @@ Compare 链接的基准用**上一个已发布 release 的 tag**，不是"上一
 ⚠️ GitHub 资产 CDN 会 504 ⇒ 走 API 直链下载：
 `https://api.github.com/repos/<repo>/releases/assets/<id>` + `Accept: application/octet-stream`，
 再用 `gh release view --json assets` 给的 `digest` 核对 sha256。
+
+### 给已被占用的版本号腾位（重发前必做）
+
+版本号被旧线占用时，**先建档、再删 ref、最后改 release**（顺序反了会把 release 打成 draft）：
+
+1. `gh api -X POST repos/rebecca554owen/openppp2/git/refs -f ref=refs/tags/archive/<版本>-previous -f sha=<旧提交>`
+   ⇒ 轻量 tag，指向旧提交（仓库既有惯例：v2.2.0~v2.2.8 都是这么腾位的）
+2. `gh api -X DELETE repos/rebecca554owen/openppp2/git/refs/tags/<版本>`（删旧 tag）
+3. `gh api -X PATCH repos/rebecca554owen/openppp2/releases/<id> -f tag_name=archive/<版本>-previous -F draft=false -F prerelease=false`
+   ⇒ 旧 release 的资产原样保留，下载路径变成 `/releases/download/archive/<版本>-previous/<资产>`
+
+⛔ **必须 1→2→3**：先删 tag 再改 release，GitHub 会把那条 release 打成 **draft**，
+`published_at` 被刷成当天 ⇒ 还会**抢走 Latest 徽标**（Latest 按发布时间算，不按版本号）。
+改完复查 `draft=false`，再 `gh release edit <真正的最新版> --latest` 把徽标标回来。
+⚠️ `published_at` 只能被刷新、**无法改回原值** ⇒ 归档后的旧 release 在列表里会显示成当天日期。
+⚠️ 旧线里 **v2.2.10 的提交对象已不存在**（悬空 tag）、**v2.2.16 的注解 tag 指向已被裁掉的提交**
+⇒ 前者只能删 ref、后者只能用 tag 对象（不是提交）建档；两者都查不到原提交时别硬造。
+⚠️ 权限网关会拦「一条命令里混着 delete 类操作」⇒ 拆成单条命令跑。
 
 ### 分支与备份清理
 
