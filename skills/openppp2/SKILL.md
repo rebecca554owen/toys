@@ -518,7 +518,7 @@ curl -x "socks5h://localtest:localtest-only@127.0.0.1:1086" -s -o /dev/null -w '
 - ⚠️ **`simd-` 是「实现选择」不是「算法差异」**：与 OpenSSL 输出逐字节相同
   ⇒ 改它不破坏互通，但会改变实现路径 ⇒ **做 A/B 时必须统一**，别引入额外变量。
 - ⚠️ 告警口径：当前线 `WarnLegacyCipherAlgorithm` 只查 RC4/DES/短密钥，`aes-256-cfb` 明确豁免不告警。
-- **要逐帧完整性（AEAD tag）必须显式写 `key.transport=aes-256-gcm`**（slim 线会真用 GCM）。
+- 🚨 **（2026-12-14 逐行纠正）任何线写 `key.transport=aes-256-gcm` 都不是真 AEAD**：每帧用同一固定 IV 重置、密码库无逐帧 tag 校验、AES-NI 路径只做计数器模式不产出/校验 tag ⇒ 会话内全帧共享密钥流 + 零帧完整性。gcm 与 cfb 安全同档。真实成立的仅 TA Noise-PSK 入口认证 + 每会话换 key。真帧级 AEAD 需每帧独立 nonce + 认证标签。
 
 ### 7.2 双端必须一致
 
