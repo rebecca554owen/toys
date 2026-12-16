@@ -18,19 +18,17 @@ metadata:
 
 ---
 
-## 0. 当前现状（2026-12-10 核实）
+## 0. 当前现状（2026-12-16 核实）
 
 ### 版本线
 
 - **2026-11-29 做过一次历史重组**（备份分支 `origin/_backup/backup-dev-before-reorg-20261129-221120`）。
-  重组后版本号**从 v2.4.0 回到 2.2.x 新线**：v2.2.0(11-29) → v2.2.1(12-01) → v2.2.3(12-02) → v2.2.4 →
-  v2.2.5(12-03) → v2.2.6 → v2.2.7(12-04) → **v2.2.8(12-05, Latest)** ⇒ 下一版从 **v2.2.9** 起（号已腾空）。
-- 旧线的 tag/release 已按 `archive/vX-previous` 归档（2026-12-09 处理完 v2.2.9~v2.2.24、v2.3.0、v2.4.0）：
-  **v2.2.9 及以上版本号已全部腾空**给新线，仓库里只剩 v2.1.x 与 v2.2.0~v2.2.8 的正式 tag。
+  重组后版本号回到 2.2.x 新线：v2.2.0(11-29) → v2.2.1(12-01) → v2.2.3(12-02) → v2.2.4 →
+  v2.2.5(12-03) → v2.2.6 → v2.2.7(12-04) → v2.2.8(12-05) → v2.2.9(12-11) → v2.2.10(12-15) → **v2.2.11(12-16, Latest)**。
+  ⇒ 下一版从 **v2.2.12** 起。
+  旧线 v2.2.9+ 的 tag/release 已按 `archive/vX-previous` 归档（2026-12-09）；新线已用回 v2.2.9 ~ v2.2.11。
   ⚠️ **v2.2.2 号上是旧线的 release**（2026-10-13 发布），新线**没为 v2.2.2 发过 release**
   （新线是 v2.2.0 → v2.2.1 → v2.2.3 → …）⇒ 「上一个已发布版本」一律按 `gh release list` 取，别按版本号推。
-  归档后旧 release 的**页面名仍是原版本号**（`name` 没改），只有 `tag_name` 变成 `archive/…` ⇒
-  **看 release 列表时别按版本号大小判断新旧**，一律用 `gh release list` 核对「上一个已发布版本」。
 - **dev 是唯一权威线**；打 tag 也打在 dev 上。
 - ⚠️ **`dev`（权威线 2.2.x）与 `main`（旧线 2.3.0）的修复集合不同**
   ⇒ 查"某个修复在不在"先 `git branch --contains <sha>` **认线**，
@@ -40,9 +38,12 @@ metadata:
 
 | 端 | 形态 | 说明 |
 |---|---|---|
-| the LAN host | **Docker 容器**（镜像 `ghcr.io/rebecca554owen/openppp2:v2.2.8`） | slot1 容器 `ppp` → the VPS `:<server-port-1>`，本机代理 HTTP `<proxy-port-1>` / SOCKS `<socks-port-1>`，compose 目录 `<compose-root>/ppp/`；slot2 容器 `ppp3` → the VPS `:<server-port-2>`，本机代理 HTTP `<proxy-port-2>` / SOCKS `<socks-port-2>`，compose 目录 `<compose-root>/ppp2/`；`network_mode: host` |
+| the LAN host | **Docker 容器**（镜像 `ghcr.io/rebecca554owen/openppp2:v2.2.11`） | slot1 容器 `ppp` → the VPS `:<server-port-1>`，本机代理 HTTP `<proxy-port-1>` / SOCKS `<socks-port-1>`，compose 目录 `<compose-root>/ppp/`；slot2 容器 `ppp3` → the VPS `:<server-port-2>`，本机代理 HTTP `<proxy-port-2>` / SOCKS `<socks-port-2>`，compose 目录 `<compose-root>/ppp2/`；`network_mode: host` |
 | the VPS | 两个 server（`<install-root>/ppp` / `<install-root>/ppp2`，systemd 托管） | `ppp` 监听 `:<server-port-1>`（稳定）、`ppp2` 监听 `:<server-port-2>`（实验） |
 | 两端 | 拥塞控制 **KCC** | `tcp_congestion_control=kcc`，carrier socket 全部 `cc:kcc` |
+
+> **当前（2026-12-16）**：四端均 **v2.2.11-f94cbe79**（the VPS 二进制自报 / the LAN host 镜像 `ghcr.io/...:v2.2.11`）；**TA ON**，配置用内联 `transport-auth.keys[].secret`（`appsettings.json` 权限 600）。
+> 升级顺序：先升空闲组（按 `<proxy-port-1>` / `<proxy-port-2>` 连接数判定）→ 204 验证 → 再升在用组；回滚点：the VPS `ppp.bak-v2.2.11-*`、the LAN host `docker-compose.yml.bak-v2.2.11-*`。
 
 > 📌 **占位名约定**（本仓库是公开版，真值只写在本地部署副本 `~/.agents/skills/openppp2/`）：
 > `the VPS` = 服务端、`the LAN host` = 客户端侧主机、`the address` = 主机地址；
@@ -60,10 +61,9 @@ metadata:
 ### CI 现状与已知缺口
 
 - macOS 构建（`build-macos.yml`，`runs-on: macos-26`）**正常要 15–18 分钟**（要编 Boost + OpenSSL + jemalloc）。
-- **2026-12-01 起 macOS job 连续三个版本被 cancelled**（v2.2.4 / v2.2.5 / v2.2.6），v2.2.3 之前是 success。
-  特征：**两个架构 job 同时 cancelled、没有任何 failed 步骤、check-run 注解为空** ⇒
-  **不是代码回归，是 GitHub runner 侧被取消**。被取消的 job 没有任何 workflow 主动 cancel，
-  release.yml 也只下载产物、从不重跑 ⇒ 只能靠**重跑**解决。
+- GitHub **macOS runner 容量不足**时，两个架构 job 会同时 `cancelled`（注解 `The job was not acquired by Runner...`、没有 failed step）
+  ⇒ **不是代码回归**，`gh run rerun <run-id>` 重跑即可（v2.2.11 实测 rerun 后成功；v2.2.4~v2.2.6 也连续遇到）。
+  release.yml 只下载产物、从不重跑 ⇒ 只能靠**重跑**解决。
 - ⛔ **`release.yml` 的语义是「失败的工作流跳过、平台留空、不拖垮整个发布」** ⇒
   **缺平台会静默少发，不报错**。v2.2.5 就因此只有 29 个资产、**缺 `openppp2-darwin-*.zip`**。
   `known_package_assets` 那句 `!= 32` 检查的是**静态清单数组**完整不完整，**不是「实际必须有 32 个包」**。
@@ -72,14 +72,17 @@ metadata:
   gh release view <tag> -R rebecca554owen/openppp2 --json assets --jq '.assets[].name'
   ```
   少了平台要重跑对应 workflow 再重发。
-- `Build · Windows x64` / `Build · Windows ARM64` 有时是 `disabled_manually` ⇒ tag push 不触发它们 ⇒ release 里没有 Windows 资产。
+- `Build · Windows x64` / `Build · Windows ARM64` 现在为 active（v2.2.11 起正常出包）；若某次状态是 `disabled_manually` ⇒ tag push 不触发它们 ⇒ release 缺 Windows 资产。
   查：`gh api repos/rebecca554owen/openppp2/actions/workflows --paginate --jq '.workflows[]|"\(.state) \(.name)"'`。
+- ⛔ **`build-docker.yml` 的 `arch=all` 目前 arm64 leg 必失败**（v2.2.10 / v2.2.11 同）：`ppp.Dockerfile` 找 `openppp2-linux-aarch64.zip` / `openppp2-linux-arm64.zip`，而 release 资产叫 **`openppp2-linux-aarch64-cross.zip`**。
+  ⇒ amd64 leg 成功并推送单架构镜像；arm64 失败后补跑 `arch=amd64` 拿到一个绿色 Docker run（两版最终都是单架构 amd64）。
 
 ### 最近的代码主线
 
-2026-12-01 之后基本都在 **mux 可靠性 / FEC / carrier 生命周期**：
-FEC parity group 恢复丢失帧 + 跨线程锁 FEC 状态、每流 DSN 连续、FIN 后拒写、带数据的流都要 ACK、
-retransmit buffer 加锁、carrier liveness 与退休标记、Boost 1.92 / OpenSSL 4.1 / NDK r29 升级。
+- 2026-12-15 **v2.2.10**：dev 线移植 **AEAD 记录层**（TA 握手成功后安装；每帧 nonce + tag）+ **TA inline secret**。
+- 2026-12-16 **v2.2.11**：删 zero-config 记录层分支、记录层密钥/初始化失败时无条件擦除、ivv 日志降 Debug、文档补 inline secret、补测试；四端已升级。
+- 2026-12-01 以来另有 **mux 可靠性 / FEC / carrier 生命周期**：FEC parity group 恢复丢失帧 + 跨线程锁 FEC 状态、每流 DSN 连续、
+  FIN 后拒写、带数据的流都要 ACK、retransmit buffer 加锁、carrier liveness 与退休标记、Boost 1.92 / OpenSSL 4.1 / NDK r29 升级。
 
 ---
 
@@ -498,10 +501,12 @@ curl -x "socks5h://localtest:localtest-only@127.0.0.1:1086" -s -o /dev/null -w '
 
 ### 7.1 当前线（重组后的 2.2.x 线）口径
 
-- **配置什么就用什么，无任何回退**：载荷加密直接用 `key.transport`（`ITransmission.cpp` 构造 `Ciphertext`）。
-- `key.transport` **不是 AEAD 名字时就是明文 CFB**，没有逐帧认证标签。
-- **TA 的作用是 carrier 认证绑定**（Noise-PSK / TLS-exporter，`TransportAuthNegotiation`），
-  **只认证 carrier 身份，不改传输加密**。当前线日志**没有 `ta-check` 行**。
+- **TA ON（现网要求）⇒ 数据面走 AEAD 记录层**（v2.2.10+）：TA 握手成功后 `InstallRecordProtectorsFromHandshake` 安装双向 protector；
+  帧格式 `[len 4][seq 8][ct][tag 16]`，nonce = 4B HKDF 前缀 ‖ 8B 大端序列，AAD 绑定 version/carrier/direction/len/seq；
+  密钥由 Noise exporter（绑定 transcript/ivv/carrier/key id）经 HKDF-SHA256 方向分离。
+- **TA OFF ⇒ 旧的固定 IV 双层 CFB 路径**（无逐帧认证标签）；v2.2.11 起零配置记录层分支已删除。
+- **TA 开启时两端必须同版本**（v2.2.10 引入记录层；v2.2.10↔v2.2.11 wire 兼容，但 <v2.2.10 不行），且两端 TA 开关状态一致，否则严格对称检查直接拒绝会话。
+- 记录层用 `key.transport` 选 AEAD（GCM/CCM/CHACHA20-POLY1305，32 字节 key）；**非 AEAD 或 key 长度不对会回退 `aes-256-gcm`**（不是 fail closed）。
 - ⚠️ **`simd-` 前缀只在「x86 + `ENABLE_SIMD`」的构建里可用**
   （`common/aesni/aes.h` 只在 `__SIMD__` 下定义 `__AES_NI_IMPL__`；`aesni::AES::Support` 还要 CPU 支持 AES-NI）
   ⇒ **arm64（Apple Silicon / Android）上 `simd-` 不被识别**；非 x86 开 `ENABLE_SIMD` 只会得到一条 CMake 警告。
@@ -518,7 +523,9 @@ curl -x "socks5h://localtest:localtest-only@127.0.0.1:1086" -s -o /dev/null -w '
 - ⚠️ **`simd-` 是「实现选择」不是「算法差异」**：与 OpenSSL 输出逐字节相同
   ⇒ 改它不破坏互通，但会改变实现路径 ⇒ **做 A/B 时必须统一**，别引入额外变量。
 - ⚠️ 告警口径：当前线 `WarnLegacyCipherAlgorithm` 只查 RC4/DES/短密钥，`aes-256-cfb` 明确豁免不告警。
-- 🚨 **（2026-12-14 逐行纠正）任何线写 `key.transport=aes-256-gcm` 都不是真 AEAD**：每帧用同一固定 IV 重置、密码库无逐帧 tag 校验、AES-NI 路径只做计数器模式不产出/校验 tag ⇒ 会话内全帧共享密钥流 + 零帧完整性。gcm 与 cfb 安全同档。真实成立的仅 TA Noise-PSK 入口认证 + 每会话换 key。真帧级 AEAD 需每帧独立 nonce + 认证标签。
+- 🚨 **（2026-12-16 更新）真帧级 AEAD 只在 v2.2.10+ 且 TA ON 时生效**：TA 握手后安装记录层（每帧 nonce + 16B tag，见上）。
+  TA OFF 仍走旧的固定 IV CFB 路径（每帧重置同一 IV、无逐帧 tag）⇒ 此时写 `key.transport=aes-256-gcm` 仍不是真 AEAD。
+  2026-12-14 的「任何线都不是真 AEAD」结论只适用于 v2.2.10 之前的 dev 线（main 线已有记录层）。
 
 ### 7.2 双端必须一致
 
@@ -530,16 +537,15 @@ curl -x "socks5h://localtest:localtest-only@127.0.0.1:1086" -s -o /dev/null -w '
 
 ### 7.3 Transport Auth secret
 
-- secret 必须是 **32 字节、恰好 64 个小写 hex 字符、无尾随换行、权限 0600**；双端内容相同
+- secret 必须是 **32 字节、恰好 64 个小写 hex 字符**；文件来源无尾随换行且权限 0600；双端内容相同
 - secret **不入 Git、不打印、不写日志、不写进 skill**
 - 优先用当前构建生成：`./bin/ppp --transport-auth-key=$HOME/ppp/transport-auth-current.key`（`chmod 600`）
 - 没有可用二进制时：`python3 -c "import secrets; print(secrets.token_hex(32), end='')" > <path>`（**不要用普通 echo**，会多一个换行字节）
 - `wc -c` 必须输出 `64`
-- 配置通过 `transport-auth.keys[].secret-file` 引用，**不要内联进 JSON**
+- 两种来源二选一：`transport-auth.keys[].secret-file`（0600 文件）或 **内联 `keys[].secret`**（v2.2.10+，恰 64 小写 hex）；同时设置两源会加载失败；配置导出不回写内联密钥
+- **现网已用内联 `secret`**（2026-12-15 起，`appsettings.json` 权限 600）；内联密钥会随配置/备份复制 → 收紧配置文件与备份权限；**Windows 只能用内联 secret**（读不了 secret-file）
 - 两端需同时启用才能建立连接；`handshake-timeout-ms: 5000`
-- **迁移 secret 时只复制外部 key 文件**（保持 `0600`），用完整 SHA-256 在两端**静默比对**；
-  不得把摘要或内容写进 skill。共享 JSON 里 server / client 的 TA 区块引用**同一个本地路径**，
-  所以不需要维护两份配置。
+- **迁移 secret 时**：文件源只复制 key 文件（保持 `0600`）；内联源改 JSON 后两端同步。用完整 SHA-256 在两端**静默比对**，不得把摘要或内容写进 skill。
 
 ### 7.4 Static Echo 通道（FRP 端口映射）的密钥
 
@@ -777,22 +783,23 @@ docker compose ps && docker logs --tail 20 $X
 
 ### 9.5 下载与替换
 
-the VPS 支持 gh CLI 和直连 GitHub；the LAN host 内网环境通常需要本地下载后 scp 中转。
+- **the VPS**：用 skill 的 `scripts/upgrade-remote.sh`（`TAG=vX.Y.Z bash ... <host> ppp <install-root> openppp2-linux-amd64.zip vX.Y.Z`，`ppp2` 同理）；支持 gh CLI 和直连 GitHub。
+- **the LAN host**：`ssh root@<host>` 可直接 root 登录（普通 ssh 账号跑 docker 要 root）；`docker pull ghcr.io/...:<tag>` 可直接成功（ghcr 失败再本地下载 tar + `docker load`）。
 
 ```bash
-# 远端直连
+# 远端直连（the VPS 服务端二进制；`upgrade-remote.sh` 已封装备份/校验/重启）
 ssh root@<host> 'cd /tmp && curl -sfL -o ppp.zip \
   https://github.com/rebecca554owen/openppp2/releases/download/<tag>/openppp2-linux-amd64.zip \
   && unzip -o ppp.zip -d /tmp/ppp-upg && chmod +x /tmp/ppp-upg/ppp && /tmp/ppp-upg/ppp --help | grep Version'
 
-# 或本地中转
-gh release download <tag> -R rebecca554owen/openppp2 -p 'openppp2-linux-amd64.zip'
-scp -o StrictHostKeyChecking=no openppp2-linux-amd64.zip root@<host>:/tmp/
+# the LAN host 容器（root ssh；slot1 目录 ppp/服务 ppp，slot2 目录 ppp2/服务 ppp3）
+ssh root@<host> 'docker pull ghcr.io/rebecca554owen/openppp2:<tag>'
+ssh root@<host> 'cd <compose-root>/ppp && cp -a docker-compose.yml docker-compose.yml.bak-<tag>-$(date +%Y%m%d-%H%M%S) && sed -i "s|openppp2:v.*|openppp2:<tag>|" docker-compose.yml && docker compose up -d ppp'
 ```
 
 ⚠️ **运行中的 Linux 二进制不能直接覆盖**，先备份 + 停服务 + 替换 + 起服务。
-⚠️ **不要为了发版去改 `ppp/stdafx.h` 里的 `PPP_APPLICATION_VERSION`** ——
-`CMakeLists.txt` 会用 CI 传入的 `-DPPP_APPLICATION_VERSION` 覆盖它 ⇒ 产物自报 `vX.Y.Z-<sha>`。
+⚠️ CI 会传 `-DPPP_APPLICATION_VERSION`（tag-<sha>）覆盖 `ppp/stdafx.h` 的硬编码版本 ⇒ 产物自报 `vX.Y.Z-<sha>`；
+但发版 bump 仍要同时改 `ppp/stdafx.h` 与 `CMakeLists.txt` 的源码版本号（见 §11 步骤 0）。
 
 ### 9.6 判断哪一组在服役
 
@@ -992,24 +999,29 @@ Compare 链接的基准用**上一个已发布 release 的 tag**，不是"上一
 
 | 触发方式 | 会跑什么 |
 |---|---|
-| **push 到 `dev` / `main`** | `Test · Unit`、`Build · Go Guardian`、`Test · Linux coverage`、`Documentation` |
-| **push tag `v*`** | `Build · Linux amd64`、`Build · Linux Cross`、`Build · macOS`、`Build · Android` |
+| **push tag `v*`**（发版走这条） | `Build · Android` / `Linux amd64` / `Linux Cross` / `macOS` / `Windows x64` / `Windows ARM64`、`Build · Go Guardian`、`Test · Linux coverage`、`Test · Unit`；`Documentation` 仅在 docs 路径有改动时触发 |
 | `workflow_dispatch` | `Release`（要 `tag` + `title`）、`Build · Docker`（要 `tag`，`arch=all`） |
 
-⚠️ `Build · Windows x64` / `Build · Windows ARM64` 在仓库里是 `disabled_manually` ⇒ tag push **不会**触发它们，
-release 里也就**没有 Windows 资产**。查状态：
+⚠️ `Build · Windows x64` / `Build · Windows ARM64` 现已 active（v2.2.11 起会出包）；若某次状态是 `disabled_manually`，tag push 不触发、release 就缺 Windows 资产。查状态：
 `gh api repos/rebecca554owen/openppp2/actions/workflows --paginate --jq '.workflows[]|"\(.state) \(.name)"'`
 
 ### 标准顺序（用户口径：release 跑完才能跑 Docker）
 
+0. **先 bump 版本号**（commit `build: bump the version to X.Y.Z`）：11 个文件 ——
+   `CMakeLists.txt`（`PROJECT VERSION X.Y.Z.0`）、`ppp/stdafx.h`（`PPP_APPLICATION_VERSION "X.Y.Z.0"`）、
+   `android/pubspec.yaml`、`desktop/client/package.json` + `package-lock.json`（2 处）、
+   `desktop/client/src-tauri/Cargo.toml` + `Cargo.lock`、`tauri.conf.json`、
+   `ios/App/OpenPPP2.xcodeproj/project.pbxproj`（4 处 `MARKETING_VERSION`）、两个 `Info.plist` 的 `CFBundleShortVersionString`。
+   然后 `cmake --build build-macos --target ppp` + 两个 lint 脚本（`check_include_boundaries.sh` / `check_vcxproj_sources.sh`）。
 1. `git push origin dev`（提交先推）
 2. `git tag vX.Y.Z && git push origin vX.Y.Z`（**轻量 tag**）
 3. 等 **tag 触发的构建 run** 结束且全绿：
    `gh run list -R rebecca554owen/openppp2 --commit <完整SHA> --limit 20 --json workflowName,status,conclusion`
-   ⇒ **`Test · Unit` 不是发布门禁**（它由 branch push 触发，`release.yml` 只从构建 workflow 下载产物，
-   不读单测结果）。等它变绿会让发布白等好几分钟。
+   ⇒ **`Test · Unit` 不是发布门禁**（`release.yml` 只从构建 workflow 下载产物，不读单测结果）；等它变绿会白等。
+   ⇒ macOS 出现两个 job 同时 `cancelled`（runner 容量，注解 `The job was not acquired by Runner...`）就 `gh run rerun <id>`，重跑成功再继续。
 4. `gh workflow run release.yml -R rebecca554owen/openppp2 -f tag=vX.Y.Z -f title=vX.Y.Z`
-5. release 成功后再 `gh workflow run build-docker.yml -R rebecca554owen/openppp2 -f tag=vX.Y.Z -f arch=all`
+5. release 成功后再 `gh workflow run build-docker.yml -R rebecca554owen/openppp2 --ref vX.Y.Z -f tag=vX.Y.Z -f arch=all`
+   ⇒ 目前 arm64 leg 因 `ppp.Dockerfile` 资产名不匹配必失败（见 §0）；**再补跑 `arch=amd64`** 拿到绿色 run（最终单架构镜像，与 v2.2.10/v2.2.11 一致）。
 6. **核对资产**（见「0. 当前现状」——缺平台不会报错，只会静默少发）
 7. 写 notes（`gh release edit <tag> --notes-file <file>`，先给用户预览）
 
@@ -1020,6 +1032,7 @@ release 里也就**没有 Windows 资产**。查状态：
 >
 > ⚠️ **`Build · Docker` 的 `--ref` 要用 tag**（`--ref vX.Y.Z`），不是分支。
 > `arch=amd64`（默认）时 `merge` job 是 **skipped**；只有 `arch=all` 才跑 merge 出多架构 manifest。
+> 但 `arch=all` 的 arm64 leg 目前必失败（资产名不匹配，见 §0）⇒ 最终是单架构 amd64 镜像；要真 arm64 得先修 `ppp.Dockerfile`。
 >
 > ⚠️ **CI 的 504 是 GitHub CDN 抖动**（下载 gradle / xtcp 源码 / release 资产都会中招），
 > **与代码无关** ⇒ 直接 rerun，别当回归去查源码。
