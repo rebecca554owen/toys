@@ -24,9 +24,10 @@ metadata:
 
 - **2026-11-29 做过一次历史重组**（备份分支 `origin/_backup/backup-dev-before-reorg-20261129-221120`）。
   重组后版本号回到 2.2.x 新线：v2.2.0(11-29) → v2.2.1(12-01) → v2.2.3(12-02) → v2.2.4 →
-  v2.2.5(12-03) → v2.2.6 → v2.2.7(12-04) → v2.2.8(12-05) → v2.2.9(12-11) → v2.2.10(12-15) → **v2.2.11(12-16, Latest)**。
-  ⇒ 下一版从 **v2.2.12** 起。
-  旧线 v2.2.9+ 的 tag/release 已按 `archive/vX-previous` 归档（2026-12-09）；新线已用回 v2.2.9 ~ v2.2.11。
+  v2.2.5(12-03) → v2.2.6 → v2.2.7(12-04) → v2.2.8(12-05) → v2.2.9(12-11) → v2.2.10(12-15) → v2.2.11(12-16) → **v2.2.12(12-16, Latest)**。
+  ⇒ 下一版从 **v2.2.13** 起。
+  旧线 v2.2.9+ 的 tag/release 已按 `archive/vX-previous` 归档（2026-12-09）；新线已用回 v2.2.9 ~ v2.2.12。
+  ⚠️ **2026-12-16 历史整理**：upstream main `654db73a` 之后的 30 个 commit 整理成 7 个按模块合并的 commit，dev 已 force-push 为 `03398319`；旧 `v2.2.7`~`v2.2.11` tag 仍指旧历史（不在新 dev 祖先链上，compare 显示 diverged）。backup 只留本地（`backup/dev-pre-v2.2.12-reorg-20261216`），不推远端。
   ⚠️ **v2.2.2 号上是旧线的 release**（2026-10-13 发布），新线**没为 v2.2.2 发过 release**
   （新线是 v2.2.0 → v2.2.1 → v2.2.3 → …）⇒ 「上一个已发布版本」一律按 `gh release list` 取，别按版本号推。
 - **dev 是唯一权威线**；打 tag 也打在 dev 上。
@@ -38,12 +39,12 @@ metadata:
 
 | 端 | 形态 | 说明 |
 |---|---|---|
-| the LAN host | **Docker 容器**（镜像 `ghcr.io/rebecca554owen/openppp2:v2.2.11`） | slot1 容器 `ppp` → the VPS `:<server-port-1>`，本机代理 HTTP `<proxy-port-1>` / SOCKS `<socks-port-1>`，compose 目录 `<compose-root>/ppp/`；slot2 容器 `ppp3` → the VPS `:<server-port-2>`，本机代理 HTTP `<proxy-port-2>` / SOCKS `<socks-port-2>`，compose 目录 `<compose-root>/ppp2/`；`network_mode: host` |
+| the LAN host | **Docker 容器**（镜像 `ghcr.io/rebecca554owen/openppp2:v2.2.12`） | slot1 容器 `ppp` → the VPS `:<server-port-1>`，本机代理 HTTP `<proxy-port-1>` / SOCKS `<socks-port-1>`，compose 目录 `<compose-root>/ppp/`；slot2 容器 `ppp3` → the VPS `:<server-port-2>`，本机代理 HTTP `<proxy-port-2>` / SOCKS `<socks-port-2>`，compose 目录 `<compose-root>/ppp2/`；`network_mode: host` |
 | the VPS | 两个 server（`<install-root>/ppp` / `<install-root>/ppp2`，systemd 托管） | `ppp` 监听 `:<server-port-1>`（稳定）、`ppp2` 监听 `:<server-port-2>`（实验） |
 | 两端 | 拥塞控制 **KCC** | `tcp_congestion_control=kcc`，carrier socket 全部 `cc:kcc` |
 
-> **当前（2026-12-16）**：四端均 **v2.2.11-f94cbe79**（the VPS 二进制自报 / the LAN host 镜像 `ghcr.io/...:v2.2.11`）；**TA ON**，配置用内联 `transport-auth.keys[].secret`（`appsettings.json` 权限 600）。
-> 升级顺序：先升空闲组（按 `<proxy-port-1>` / `<proxy-port-2>` 连接数判定）→ 204 验证 → 再升在用组；回滚点：the VPS `ppp.bak-v2.2.11-*`、the LAN host `docker-compose.yml.bak-v2.2.11-*`。
+> **当前（2026-12-16）**：四端均 **v2.2.12-03398319**（the VPS 二进制自报 / the LAN host 镜像 `ghcr.io/...:v2.2.12`）；**TA ON**，用 **`secret-file`**（`appsettings.json` 权限 600；the LAN host 容器内 `<secret-file>` 由 compose 只读挂载，the VPS `<install-root>/secrets/transport-auth-current.key`）。**v2.2.12 已移除内联 `keys[].secret`**。
+> 升级顺序：先升空闲组（按 `<proxy-port-1>` / `<proxy-port-2>` 连接数判定）→ 204 验证 → 再升在用组；回滚点：the VPS `ppp.bak-v2.2.12-*`、the LAN host `docker-compose.yml.bak-v2.2.12-*`。
 
 > 📌 **占位名约定**（本仓库是公开版，真值只写在本地部署副本 `~/.agents/skills/openppp2/`）：
 > `the VPS` = 服务端、`the LAN host` = 客户端侧主机、`the address` = 主机地址；
@@ -80,7 +81,8 @@ metadata:
 ### 最近的代码主线
 
 - 2026-12-15 **v2.2.10**：dev 线移植 **AEAD 记录层**（TA 握手成功后安装；每帧 nonce + tag）+ **TA inline secret**。
-- 2026-12-16 **v2.2.11**：删 zero-config 记录层分支、记录层密钥/初始化失败时无条件擦除、ivv 日志降 Debug、文档补 inline secret、补测试；四端已升级。
+- 2026-12-16 **v2.2.11**：删 zero-config 记录层分支、记录层密钥/初始化失败时无条件擦除、ivv 日志降 Debug、文档补 inline secret、补测试；四端升级至 v2.2.11。
+- 2026-12-16 **v2.2.12**：**移除内联 `keys[].secret`，回到上游 `secret-file` 唯一方式**；提交历史整理为 7 个模块 commit（dev force-push）；四端升级到 v2.2.12。
 - 2026-12-01 以来另有 **mux 可靠性 / FEC / carrier 生命周期**：FEC parity group 恢复丢失帧 + 跨线程锁 FEC 状态、每流 DSN 连续、
   FIN 后拒写、带数据的流都要 ACK、retransmit buffer 加锁、carrier liveness 与退休标记、Boost 1.92 / OpenSSL 4.1 / NDK r29 升级。
 
@@ -537,15 +539,17 @@ curl -x "socks5h://localtest:localtest-only@127.0.0.1:1086" -s -o /dev/null -w '
 
 ### 7.3 Transport Auth secret
 
-- secret 必须是 **32 字节、恰好 64 个小写 hex 字符**；文件来源无尾随换行且权限 0600；双端内容相同
+- secret 必须是 **32 字节、恰好 64 个小写 hex 字符、无尾随换行、权限 0600**；双端内容相同
 - secret **不入 Git、不打印、不写日志、不写进 skill**
 - 优先用当前构建生成：`./bin/ppp --transport-auth-key=$HOME/ppp/transport-auth-current.key`（`chmod 600`）
 - 没有可用二进制时：`python3 -c "import secrets; print(secrets.token_hex(32), end='')" > <path>`（**不要用普通 echo**，会多一个换行字节）
 - `wc -c` 必须输出 `64`
-- 两种来源二选一：`transport-auth.keys[].secret-file`（0600 文件）或 **内联 `keys[].secret`**（v2.2.10+，恰 64 小写 hex）；同时设置两源会加载失败；配置导出不回写内联密钥
-- **现网已用内联 `secret`**（2026-12-15 起，`appsettings.json` 权限 600）；内联密钥会随配置/备份复制 → 收紧配置文件与备份权限；**Windows 只能用内联 secret**（读不了 secret-file）
+- 配置通过 `transport-auth.keys[].secret-file` 引用（0600 文件，**上游方式**）；**v2.2.12 起只接受 `secret-file`**（v2.2.10~v2.2.11 曾短暂支持内联 `keys[].secret`，已移除）
+- 部署路径：the LAN host 容器内 `<secret-file>`（compose 只读挂载 secrets）；the VPS `<install-root>/secrets/transport-auth-current.key`
 - 两端需同时启用才能建立连接；`handshake-timeout-ms: 5000`
-- **迁移 secret 时**：文件源只复制 key 文件（保持 `0600`）；内联源改 JSON 后两端同步。用完整 SHA-256 在两端**静默比对**，不得把摘要或内容写进 skill。
+- **迁移 secret 时只复制外部 key 文件**（保持 `0600`），用完整 SHA-256 在两端**静默比对**；
+  不得把摘要或内容写进 skill。共享 JSON 里 server / client 的 TA 区块引用**同一个本地路径**，
+  所以不需要维护两份配置。
 
 ### 7.4 Static Echo 通道（FRP 端口映射）的密钥
 
